@@ -21,8 +21,6 @@ jobs:
         with:
           distribution: temurin
           java-version: 17
-      - name: Course content
-        run: python3 tools/build_content.py
       - name: Package
         working-directory: android
         run: ./gradlew --no-daemon :desktop:packageDeb :desktop:createDistributable
