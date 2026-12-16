@@ -1,0 +1,63 @@
+name: Build and verify Windows
+# Builds the MSI and EXE with jpackage on a Windows runner, installs the EXE silently
+# (a jpackage EXE is a WiX Burn bootstrapper: silent flag is /quiet, not /S), launches it, and
+# checks a window opened. Nothing is published, nothing is signed; artifacts only.
+on:
+  workflow_dispatch:
+    inputs:
+      source_ref: { description: "Commit of the private source repo to build", required: true }
+permissions: { contents: read }
+jobs:
+  windows:
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          repository: OWNER/FOUR-HOUR-BLUEPRINT-SOURCE   # placeholder: owner supplies
+          ref: ${{ inputs.source_ref }}
+          ssh-key: ${{ secrets.SOURCE_DEPLOY_KEY }}
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: "17" }
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - name: Course data is current
+        run: python tools/build_content.py
+      - name: Tests (shared core)
+        working-directory: android
+        shell: bash
+        run: ./gradlew --no-daemon -q :core:test
+      - name: Build MSI and EXE
+        working-directory: android
+        shell: bash
+        run: ./gradlew --no-daemon -q :desktop:packageMsi :desktop:packageExe
+      - name: Install the EXE silently
+        shell: pwsh
+        run: |
+          $exe = Get-ChildItem android/desktop/build/compose/binaries -Recurse -Filter *.exe | Select-Object -First 1
+          $p = Start-Process $exe.FullName -ArgumentList '/quiet' -Wait -PassThru
+          if ($p.ExitCode -ne 0) { throw "install exit code $($p.ExitCode)" }
+          $app = Get-ChildItem "$env:ProgramFiles","$env:LOCALAPPDATA" -Recurse -Filter "four-hour-blueprint.exe" -ErrorAction SilentlyContinue | Select-Object -First 1
+          if (-not $app) { throw "installed exe not found" }
+          "APP=$($app.FullName)" | Out-File -Append $env:GITHUB_ENV
+      - name: Launch and check a window opened
+        shell: pwsh
+        run: |
+          $proc = Start-Process $env:APP -PassThru
+          Start-Sleep 25
+          $proc.Refresh()
+          if ($proc.HasExited) { throw "app exited" }
+          if ($proc.MainWindowTitle -notlike "*Four Hour Blueprint*") { throw "no window titled Four Hour Blueprint (got '$($proc.MainWindowTitle)')" }
+          Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+          $b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+          $bmp = New-Object System.Drawing.Bitmap $b.Width, $b.Height
+          [System.Drawing.Graphics]::FromImage($bmp).CopyFromScreen($b.Location, [System.Drawing.Point]::Empty, $b.Size)
+          New-Item -ItemType Directory artifacts -Force | Out-Null
+          $bmp.Save("artifacts/windows-cover.png")
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows-verify
+          path: |
+            android/desktop/build/compose/binaries/**/*.msi
+            android/desktop/build/compose/binaries/**/*.exe
+            artifacts/
+          retention-days: 1

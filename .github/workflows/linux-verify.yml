@@ -1,0 +1,64 @@
+name: Build and verify Linux
+# Builds the AppImage from the private source, starts it on a virtual display, and photographs the
+# cover, a Part 1 chapter, and a locked chapter. Nothing is published; artifacts only.
+on:
+  workflow_dispatch:
+    inputs:
+      source_ref: { description: "Commit of the private source repo to build", required: true }
+permissions: { contents: read }
+jobs:
+  linux:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          repository: OWNER/FOUR-HOUR-BLUEPRINT-SOURCE   # placeholder: owner supplies
+          ref: ${{ inputs.source_ref }}
+          ssh-key: ${{ secrets.SOURCE_DEPLOY_KEY }}
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: "17" }
+      - name: Packages for the build and the photographs
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq fakeroot xvfb openbox xdotool imagemagick libfuse2t64 fonts-noto-core
+      - name: Course data is current
+        run: python3 tools/build_content.py
+      - name: Tests (shared core)
+        working-directory: android
+        run: ./gradlew --no-daemon -q :core:test
+      - name: Build the app folder
+        working-directory: android
+        run: ./gradlew --no-daemon -q :desktop:createDistributable
+      - name: Wrap as an AppImage
+        run: |
+          set -e
+          curl -sSL -o appimagetool https://github.com/AppImage/appimagetool/releases/download/continuous/appimagetool-x86_64.AppImage
+          chmod +x appimagetool; mkdir -p artifacts-appimage
+          app=$(dirname "$(dirname "$(find android/desktop/build/compose/binaries/main/app -path '*/bin/four-hour-blueprint' | head -1)")")
+          sh packaging/linux/appimage/build-appimage.sh "$app" artifacts-appimage ./appimagetool
+          ls -la artifacts-appimage
+      - name: Start a display
+        run: |
+          Xvfb :99 -screen 0 1440x900x24 & sleep 2
+          DISPLAY=:99 openbox & sleep 2
+      - name: Launch the AppImage and photograph it
+        env: { DISPLAY: ":99" }
+        run: |
+          mkdir -p artifacts
+          APPIMAGE_EXTRACT_AND_RUN=1 ./artifacts-appimage/Four_Hour_Blueprint-x86_64.AppImage > artifacts/app.log 2>&1 &
+          sleep 25
+          xdotool search --name "Four Hour Blueprint" | head -3 | tee artifacts/windows.txt
+          test -s artifacts/windows.txt   # fails if no window ever opened: "still alive" is not "works"
+          import -window root artifacts/linux-cover.png
+          xdotool mousemove 120 380 click 1; sleep 3          # Chapter 1 row (adjust after first run)
+          import -window root artifacts/linux-chapter1.png
+          xdotool mousemove 120 700 click 1; sleep 3          # a locked chapter
+          import -window root artifacts/linux-locked.png
+          pkill -f "bin/four-hour-blue[p]rint" || true
+      - uses: actions/upload-artifact@v4
+        with:
+          name: linux-verify
+          path: |
+            artifacts-appimage/*.AppImage
+            artifacts/
+          retention-days: 1

@@ -1,0 +1,35 @@
+name: Linux packages
+
+# DRAFT, not run. Packages are one-day artifacts for Lee's approval; nothing is published.
+on:
+  workflow_dispatch:
+    inputs:
+      source_ref:
+        description: Full SHA of none298-dotcom/fourhourblueprint
+        required: true
+
+jobs:
+  package:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          repository: none298-dotcom/fourhourblueprint
+          ref: ${{ inputs.source_ref }}
+          ssh-key: ${{ secrets.SOURCE_DEPLOY_KEY }}
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - name: Course content
+        run: python3 tools/build_content.py
+      - name: Package
+        working-directory: android
+        run: ./gradlew --no-daemon :desktop:packageDeb :desktop:createDistributable
+      - name: Checksums
+        run: cd android/desktop/build/compose/binaries/main/deb && sha256sum *.deb > SHA256SUMS
+      - uses: actions/upload-artifact@v4
+        with:
+          name: linux-packages
+          path: android/desktop/build/compose/binaries/main/deb/*
+          retention-days: 1
