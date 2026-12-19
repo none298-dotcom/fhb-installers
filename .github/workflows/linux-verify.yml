@@ -60,6 +60,7 @@ jobs:
           ARTIFACT_PASSWORD: ${{ secrets.ARTIFACT_PASSWORD }}
         run: |
           test -n "$ARTIFACT_PASSWORD"
+          mkdir -p artifacts artifacts-appimage
           tar -cf files.tar artifacts artifacts-appimage
           openssl enc -aes-256-cbc -pbkdf2 -iter 200000 -salt -pass env:ARTIFACT_PASSWORD -in files.tar -out linux-verify.tar.enc
       - uses: actions/upload-artifact@v4
