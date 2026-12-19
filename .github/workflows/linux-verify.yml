@@ -12,7 +12,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          repository: OWNER/FOUR-HOUR-BLUEPRINT-SOURCE   # placeholder: owner supplies
+          repository: none298-dotcom/fourhourblueprint
           ref: ${{ inputs.source_ref }}
           ssh-key: ${{ secrets.SOURCE_DEPLOY_KEY }}
       - uses: actions/setup-java@v4
@@ -55,10 +55,18 @@ jobs:
           xdotool mousemove 120 700 click 1; sleep 3          # a locked chapter
           import -window root artifacts/linux-locked.png
           pkill -f "bin/four-hour-blue[p]rint" || true
+      - name: Lock the files with the owner's password
+        if: always()
+        shell: bash
+        env:
+          ARTIFACT_PASSWORD: ${{ secrets.ARTIFACT_PASSWORD }}
+        run: |
+          test -n "$ARTIFACT_PASSWORD"
+          tar -cf files.tar artifacts artifacts-appimage
+          openssl enc -aes-256-cbc -pbkdf2 -iter 200000 -salt -pass env:ARTIFACT_PASSWORD -in files.tar -out linux-verify.tar.enc
       - uses: actions/upload-artifact@v4
+        if: always()
         with:
           name: linux-verify
-          path: |
-            artifacts-appimage/*.AppImage
-            artifacts/
+          path: linux-verify.tar.enc
           retention-days: 1

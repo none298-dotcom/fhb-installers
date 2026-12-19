@@ -53,11 +53,18 @@ jobs:
           [System.Drawing.Graphics]::FromImage($bmp).CopyFromScreen($b.Location, [System.Drawing.Point]::Empty, $b.Size)
           New-Item -ItemType Directory artifacts -Force | Out-Null
           $bmp.Save("artifacts/windows-cover.png")
+      - name: Lock the files with the owner's password
+        shell: bash
+        env:
+          ARTIFACT_PASSWORD: ${{ secrets.ARTIFACT_PASSWORD }}
+        run: |
+          test -n "$ARTIFACT_PASSWORD"
+          mkdir -p artifacts
+          find android/desktop/build/compose/binaries -type f \( -name '*.msi' -o -name '*.exe' \) -path '*/main*/[em]*' -exec cp {} artifacts/ \; 2>/dev/null || true
+          tar -cf files.tar artifacts
+          openssl enc -aes-256-cbc -pbkdf2 -iter 200000 -salt -pass env:ARTIFACT_PASSWORD -in files.tar -out windows-verify.tar.enc
       - uses: actions/upload-artifact@v4
         with:
           name: windows-verify
-          path: |
-            android/desktop/build/compose/binaries/**/*.msi
-            android/desktop/build/compose/binaries/**/*.exe
-            artifacts/
+          path: windows-verify.tar.enc
           retention-days: 1

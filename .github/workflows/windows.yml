@@ -74,10 +74,16 @@ jobs:
             Write-Host "$($_.Name): $($sig.Status) $($sig.SignerCertificate.Subject)"
             if ($sig.Status -ne "Valid") { throw "$($_.Name) is not validly signed" }
           }
+      - name: Lock the files with the owner's password
+        shell: bash
+        env:
+          ARTIFACT_PASSWORD: ${{ secrets.ARTIFACT_PASSWORD }}
+        run: |
+          test -n "$ARTIFACT_PASSWORD"
+          tar -cf files.tar -C android/desktop/build/compose/binaries/main exe msi
+          openssl enc -aes-256-cbc -pbkdf2 -iter 200000 -salt -pass env:ARTIFACT_PASSWORD -in files.tar -out windows-installers.tar.enc
       - uses: actions/upload-artifact@v4
         with:
           name: windows-installers
-          path: |
-            android/desktop/build/compose/binaries/main/exe/*.exe
-            android/desktop/build/compose/binaries/main/msi/*.msi
+          path: windows-installers.tar.enc
           retention-days: 1

@@ -26,8 +26,16 @@ jobs:
         run: ./gradlew --no-daemon :desktop:packageDeb :desktop:createDistributable
       - name: Checksums
         run: cd android/desktop/build/compose/binaries/main/deb && sha256sum *.deb > SHA256SUMS
+      - name: Lock the files with the owner's password
+        shell: bash
+        env:
+          ARTIFACT_PASSWORD: ${{ secrets.ARTIFACT_PASSWORD }}
+        run: |
+          test -n "$ARTIFACT_PASSWORD"
+          tar -cf files.tar -C android/desktop/build/compose/binaries/main deb
+          openssl enc -aes-256-cbc -pbkdf2 -iter 200000 -salt -pass env:ARTIFACT_PASSWORD -in files.tar -out linux-packages.tar.enc
       - uses: actions/upload-artifact@v4
         with:
           name: linux-packages
-          path: android/desktop/build/compose/binaries/main/deb/*
+          path: linux-packages.tar.enc
           retention-days: 1
