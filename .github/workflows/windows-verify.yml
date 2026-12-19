@@ -40,17 +40,26 @@ jobs:
       - name: Launch and check a window opened
         shell: pwsh
         run: |
-          $proc = Start-Process $env:APP -PassThru
-          Start-Sleep 25
-          $proc.Refresh()
-          if ($proc.HasExited) { throw "app exited" }
-          if ($proc.MainWindowTitle -notlike "*Four Hour Blueprint*") { throw "no window titled Four Hour Blueprint (got '$($proc.MainWindowTitle)')" }
-          Add-Type -AssemblyName System.Windows.Forms, System.Drawing
-          $b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
-          $bmp = New-Object System.Drawing.Bitmap $b.Width, $b.Height
-          [System.Drawing.Graphics]::FromImage($bmp).CopyFromScreen($b.Location, [System.Drawing.Point]::Empty, $b.Size)
           New-Item -ItemType Directory artifacts -Force | Out-Null
-          $bmp.Save("artifacts/windows-cover.png")
+          Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+          function Shot($name) {
+            $b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+            $bmp = New-Object System.Drawing.Bitmap $b.Width, $b.Height
+            [System.Drawing.Graphics]::FromImage($bmp).CopyFromScreen($b.Location, [System.Drawing.Point]::Empty, $b.Size)
+            $bmp.Save("artifacts/$name.png")
+          }
+          Start-Process $env:APP
+          $found = $null
+          foreach ($i in 1..18) {
+            Start-Sleep 5
+            $found = Get-Process | Where-Object { $_.MainWindowTitle -like "*Four Hour Blueprint*" } | Select-Object -First 1
+            if ($found) { break }
+          }
+          Start-Sleep 10
+          Shot "windows-cover"
+          Get-Process | Where-Object { $_.ProcessName -like "four*" -or $_.ProcessName -like "java*" -or $_.MainWindowTitle } |
+            Select-Object ProcessName, Id, MainWindowTitle, StartTime | Format-Table -AutoSize | Out-String | Tee-Object artifacts/processes.txt
+          if (-not $found) { throw "no process has a window titled Four Hour Blueprint" }
       - name: Lock the files with the owner's password
         shell: bash
         env:
