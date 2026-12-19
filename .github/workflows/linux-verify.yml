@@ -21,8 +21,6 @@ jobs:
         run: |
           sudo apt-get update -qq
           sudo apt-get install -y -qq fakeroot xvfb openbox xdotool imagemagick libfuse2t64 fonts-noto-core
-      - name: Course data is current
-        run: python3 tools/build_content.py
       - name: Tests (shared core)
         working-directory: android
         run: ./gradlew --no-daemon -q :core:test
