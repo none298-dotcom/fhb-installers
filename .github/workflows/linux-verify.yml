@@ -49,8 +49,8 @@ jobs:
           test -s artifacts/windows.txt   # fails if no window ever opened: "still alive" is not "works"
           sleep 5
           import -window root artifacts/linux-01.png
-          for n in 02 03 04 05 06 07 08; do
-            xdotool mousemove 683 710 click 1; sleep 7
+          for step in 02:710 03:774 04:725 05:774 06:725 07:774 08:725; do
+            n=${step%:*}; xdotool mousemove 683 ${step#*:} click 1; sleep 7
             import -window root artifacts/linux-$n.png
           done
           pkill -f "bin/four-hour-blue[p]rint" || true
