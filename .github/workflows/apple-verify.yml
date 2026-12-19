@@ -4,11 +4,18 @@ on:
   workflow_dispatch:
     inputs:
       source_ref: { description: "Commit of the private source repo to check", required: true }
+      languages: { description: "JSON list of app languages", required: false, default: '["en"]' }
 permissions: { contents: read }
 jobs:
   apple:
     runs-on: macos-26
     timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        lang: ${{ fromJSON(inputs.languages) }}
+    env:
+      WALK_LANG: ${{ matrix.lang }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -29,7 +36,8 @@ jobs:
             id=$(xcrun simctl list devices available -j | python3 -c 'import json,sys; k=sys.argv[1]; d=[x for r,v in sorted(json.load(sys.stdin)["devices"].items()) if "iOS" in r for x in v if x["name"].startswith(k) and "SE" not in x["name"]]; print(d[-1]["udid"])' $kind)
             mkdir -p $PWD/artifacts/$kind
             xcrun simctl bootstatus $id -b
-            TEST_RUNNER_OUT=$PWD/artifacts/$kind xcodebuild test -project ios/FourHourBlueprint.xcodeproj -scheme Walk \
+            words=""; [ "$WALK_LANG" = en ] || words=$PWD/content/app-strings/$WALK_LANG.json
+            TEST_RUNNER_WALK_LANG=$WALK_LANG TEST_RUNNER_WORDS=$words TEST_RUNNER_OUT=$PWD/artifacts/$kind xcodebuild test -project ios/FourHourBlueprint.xcodeproj -scheme Walk \
               -destination "id=$id" -derivedDataPath /tmp/dd -retry-tests-on-failure -test-iterations 2 CODE_SIGN_IDENTITY=- CODE_SIGNING_REQUIRED=NO DEVELOPMENT_TEAM= > artifacts/$kind.log 2>&1 || { status=1; grep -E "error:|failed" artifacts/$kind.log | tail -20; }
           done
           exit $status
@@ -41,7 +49,7 @@ jobs:
           id=$(xcrun simctl list devices available -j | python3 -c 'import json,sys; d=[x for r,v in sorted(json.load(sys.stdin)["devices"].items()) if "watchOS" in r for x in v]; print(d[-1]["udid"])')
           xcrun simctl bootstatus $id -b
           xcrun simctl install $id "$app"
-          xcrun simctl launch $id com.fourhourblueprint.app.watchkitapp
+          xcrun simctl launch $id com.fourhourblueprint.app.watchkitapp -AppleLanguages "($WALK_LANG)"
           sleep 20
           xcrun simctl io $id screenshot artifacts/watch.png
       - name: Lock the files with the owner's password
@@ -55,6 +63,6 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: apple-verify
+          name: apple-verify-${{ matrix.lang }}
           path: apple-verify.tar.enc
           retention-days: 1

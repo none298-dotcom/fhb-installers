@@ -5,6 +5,7 @@ on:
   workflow_dispatch:
     inputs:
       source_ref: { description: "Commit of the private source repo to check", required: true }
+      languages: { description: "JSON list of app languages", required: false, default: '["en"]' }
 permissions: { contents: read }
 jobs:
   android:
@@ -13,6 +14,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
+        name: [phone, tablet, wear]
+        lang: ${{ fromJSON(inputs.languages) }}
         include:
           - { name: phone, module: app, api: 35, target: google_apis, profile: pixel_7 }
           - { name: tablet, module: app, api: 35, target: google_apis, profile: pixel_tablet }
@@ -44,7 +47,7 @@ jobs:
           arch: x86_64
           profile: ${{ matrix.profile }}
           disable-animations: true
-          script: python3 tools/android_walk.py artifacts /tmp/app.apk ${{ matrix.name }}
+          script: python3 tools/android_walk.py artifacts /tmp/app.apk ${{ matrix.name }} ${{ matrix.lang }}
       - name: Lock the files with the owner's password
         if: always()
         env:
@@ -56,6 +59,6 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: android-verify-${{ matrix.name }}
+          name: android-verify-${{ matrix.name }}-${{ matrix.lang }}
           path: android-verify.tar.enc
           retention-days: 1
