@@ -13,7 +13,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          repository: OWNER/FOUR-HOUR-BLUEPRINT-SOURCE   # placeholder: owner supplies
+          repository: none298-dotcom/fourhourblueprint
           ref: ${{ inputs.source_ref }}
           ssh-key: ${{ secrets.SOURCE_DEPLOY_KEY }}
       - uses: actions/setup-java@v4
