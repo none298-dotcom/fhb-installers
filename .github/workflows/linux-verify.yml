@@ -47,11 +47,12 @@ jobs:
           sleep 25
           xdotool search --name "Four Hour Blueprint" | head -3 | tee artifacts/windows.txt
           test -s artifacts/windows.txt   # fails if no window ever opened: "still alive" is not "works"
-          import -window root artifacts/linux-cover.png
-          xdotool mousemove 120 380 click 1; sleep 3          # Chapter 1 row (adjust after first run)
-          import -window root artifacts/linux-chapter1.png
-          xdotool mousemove 120 700 click 1; sleep 3          # a locked chapter
-          import -window root artifacts/linux-locked.png
+          sleep 5
+          import -window root artifacts/linux-01.png
+          for n in 02 03 04 05 06 07 08; do
+            xdotool mousemove 683 710 click 1; sleep 7
+            import -window root artifacts/linux-$n.png
+          done
           pkill -f "bin/four-hour-blue[p]rint" || true
       - name: Lock the files with the owner's password
         if: always()
