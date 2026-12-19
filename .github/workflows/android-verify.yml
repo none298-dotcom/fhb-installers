@@ -1,0 +1,61 @@
+name: Verify Android and Wear
+# Builds the shrunk release APKs, signs them with a key made for this run, taps through them on
+# emulators and photographs each screen. Nothing is published; artifacts are locked.
+on:
+  workflow_dispatch:
+    inputs:
+      source_ref: { description: "Commit of the private source repo to check", required: true }
+permissions: { contents: read }
+jobs:
+  android:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: phone, module: app, api: 35, target: google_apis, profile: pixel_7 }
+          - { name: tablet, module: app, api: 35, target: google_apis, profile: pixel_tablet }
+          - { name: wear, module: wear, api: 34, target: android-wear, profile: wearos_large_round }
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          repository: none298-dotcom/fourhourblueprint
+          ref: ${{ inputs.source_ref }}
+          ssh-key: ${{ secrets.SOURCE_DEPLOY_KEY }}
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: "17" }
+      - name: Build and sign the release APK
+        working-directory: android
+        run: |
+          ./gradlew --no-daemon -q :${{ matrix.module }}:assembleRelease
+          keytool -genkeypair -keystore /tmp/run.jks -storepass android -keypass android -alias run -keyalg RSA -validity 2 -dname CN=ci
+          tools=$(ls -d $ANDROID_HOME/build-tools/* | sort -V | tail -1)
+          $tools/apksigner sign --ks /tmp/run.jks --ks-pass pass:android --out /tmp/app.apk ${{ matrix.module }}/build/outputs/apk/release/*.apk
+      - name: Turn on hardware speed for the emulator
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+      - run: mkdir -p artifacts
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: ${{ matrix.api }}
+          target: ${{ matrix.target }}
+          arch: x86_64
+          profile: ${{ matrix.profile }}
+          disable-animations: true
+          script: python3 tools/android_walk.py artifacts /tmp/app.apk ${{ matrix.name }}
+      - name: Lock the files with the owner's password
+        if: always()
+        env:
+          ARTIFACT_PASSWORD: ${{ secrets.ARTIFACT_PASSWORD }}
+        run: |
+          test -n "$ARTIFACT_PASSWORD"
+          tar -cf files.tar artifacts
+          openssl enc -aes-256-cbc -pbkdf2 -iter 200000 -salt -pass env:ARTIFACT_PASSWORD -in files.tar -out android-verify.tar.enc
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: android-verify-${{ matrix.name }}
+          path: android-verify.tar.enc
+          retention-days: 1
