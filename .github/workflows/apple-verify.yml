@@ -1,0 +1,59 @@
+name: Verify iPhone, iPad and Watch
+# Taps through the app on simulators and photographs each screen. Nothing is signed or published.
+on:
+  workflow_dispatch:
+    inputs:
+      source_ref: { description: "Commit of the private source repo to check", required: true }
+permissions: { contents: read }
+jobs:
+  apple:
+    runs-on: macos-26
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          repository: none298-dotcom/fourhourblueprint
+          ref: ${{ inputs.source_ref }}
+          ssh-key: ${{ secrets.SOURCE_DEPLOY_KEY }}
+      - name: Pick the newest Xcode and make the project
+        run: |
+          sudo xcode-select -s "$(ls -d /Applications/Xcode*.app | sort -V | tail -1)"
+          xcodebuild -version
+          brew install xcodegen
+          cd ios && xcodegen generate --spec walk.yml
+      - name: iPhone and iPad
+        run: |
+          mkdir -p artifacts
+          status=0
+          for kind in iPhone iPad; do
+            id=$(xcrun simctl list devices available -j | python3 -c 'import json,sys; k=sys.argv[1]; d=[x for r,v in sorted(json.load(sys.stdin)["devices"].items()) if "iOS" in r for x in v if x["name"].startswith(k) and "SE" not in x["name"]]; print(d[-1]["udid"])' $kind)
+            mkdir -p $PWD/artifacts/$kind
+            TEST_RUNNER_OUT=$PWD/artifacts/$kind xcodebuild test -project ios/FourHourBlueprint.xcodeproj -scheme Walk \
+              -destination "id=$id" -derivedDataPath /tmp/dd CODE_SIGN_IDENTITY=- CODE_SIGNING_REQUIRED=NO DEVELOPMENT_TEAM= > artifacts/$kind.log 2>&1 || { status=1; grep -E "error:|failed" artifacts/$kind.log | tail -20; }
+          done
+          exit $status
+      - name: Watch
+        if: always()
+        run: |
+          app=$(find /tmp/dd -type d -name FourHourBlueprintWatch.app -path '*watchsimulator*' | head -1)
+          test -n "$app"
+          id=$(xcrun simctl list devices available -j | python3 -c 'import json,sys; d=[x for r,v in sorted(json.load(sys.stdin)["devices"].items()) if "watchOS" in r for x in v]; print(d[-1]["udid"])')
+          xcrun simctl bootstatus $id -b
+          xcrun simctl install $id "$app"
+          xcrun simctl launch $id com.fourhourblueprint.app.watchkitapp
+          sleep 20
+          xcrun simctl io $id screenshot artifacts/watch.png
+      - name: Lock the files with the owner's password
+        if: always()
+        env:
+          ARTIFACT_PASSWORD: ${{ secrets.ARTIFACT_PASSWORD }}
+        run: |
+          test -n "$ARTIFACT_PASSWORD"
+          tar -cf files.tar artifacts
+          openssl enc -aes-256-cbc -pbkdf2 -iter 200000 -salt -pass env:ARTIFACT_PASSWORD -in files.tar -out apple-verify.tar.enc
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: apple-verify
+          path: apple-verify.tar.enc
+          retention-days: 1
