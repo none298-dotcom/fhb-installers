@@ -6,10 +6,15 @@ on:
   workflow_dispatch:
     inputs:
       source_ref: { description: "Commit of the private source repo to build", required: true }
+      languages: { description: "JSON list of app languages", required: false, default: '["en"]' }
 permissions: { contents: read }
 jobs:
   windows:
     runs-on: windows-2022
+    strategy:
+      fail-fast: false
+      matrix:
+        lang: ${{ fromJSON(inputs.languages) }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -37,6 +42,14 @@ jobs:
           $app = Get-ChildItem "$env:ProgramFiles","$env:LOCALAPPDATA" -Recurse -Filter "four-hour-blueprint.exe" -ErrorAction SilentlyContinue | Select-Object -First 1
           if (-not $app) { throw "installed exe not found" }
           "APP=$($app.FullName)" | Out-File -Append $env:GITHUB_ENV
+      - name: Pick the app language
+        shell: bash
+        env: { APP_LANG: "${{ matrix.lang }}" }
+        run: |
+          case "$APP_LANG" in
+            zh-Hans) l=zh; c=CN ;;  zh-Hant) l=zh; c=TW ;;  *-*) l=${APP_LANG%-*}; c=${APP_LANG#*-} ;;  *) l=$APP_LANG; c= ;;
+          esac
+          [ "$APP_LANG" = en ] || echo "JAVA_TOOL_OPTIONS=-Duser.language=$l -Duser.country=$c" >> "$GITHUB_ENV"
       - name: Launch and check a window opened
         shell: pwsh
         run: |
@@ -72,6 +85,6 @@ jobs:
           openssl enc -aes-256-cbc -pbkdf2 -iter 200000 -salt -pass env:ARTIFACT_PASSWORD -in files.tar -out windows-verify.tar.enc
       - uses: actions/upload-artifact@v4
         with:
-          name: windows-verify
+          name: windows-verify-${{ matrix.lang }}
           path: windows-verify.tar.enc
           retention-days: 1

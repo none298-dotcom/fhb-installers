@@ -5,10 +5,15 @@ on:
   workflow_dispatch:
     inputs:
       source_ref: { description: "Commit of the private source repo to build", required: true }
+      languages: { description: "JSON list of app languages", required: false, default: '["en"]' }
 permissions: { contents: read }
 jobs:
   linux:
     runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        lang: ${{ fromJSON(inputs.languages) }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -20,7 +25,7 @@ jobs:
       - name: Packages for the build and the photographs
         run: |
           sudo apt-get update -qq
-          sudo apt-get install -y -qq fakeroot xvfb openbox xdotool imagemagick libfuse2t64 fonts-noto-core
+          sudo apt-get install -y -qq fakeroot xvfb openbox xdotool imagemagick libfuse2t64 fonts-noto-core fonts-noto-cjk
       - name: Tests (shared core)
         working-directory: android
         run: ./gradlew --no-daemon -q :core:test
@@ -35,6 +40,14 @@ jobs:
           app=$(dirname "$(dirname "$(find android/desktop/build/compose/binaries/main/app -path '*/bin/four-hour-blueprint' | head -1)")")
           sh packaging/linux/appimage/build-appimage.sh "$app" artifacts-appimage ./appimagetool
           ls -la artifacts-appimage
+      - name: Pick the app language
+        shell: bash
+        env: { APP_LANG: "${{ matrix.lang }}" }
+        run: |
+          case "$APP_LANG" in
+            zh-Hans) l=zh; c=CN ;;  zh-Hant) l=zh; c=TW ;;  *-*) l=${APP_LANG%-*}; c=${APP_LANG#*-} ;;  *) l=$APP_LANG; c= ;;
+          esac
+          [ "$APP_LANG" = en ] || echo "JAVA_TOOL_OPTIONS=-Duser.language=$l -Duser.country=$c" >> "$GITHUB_ENV"
       - name: Start a display
         run: |
           Xvfb :99 -screen 0 1440x900x24 & sleep 2
@@ -67,6 +80,6 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: linux-verify
+          name: linux-verify-${{ matrix.lang }}
           path: linux-verify.tar.enc
           retention-days: 1
