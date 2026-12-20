@@ -37,7 +37,7 @@ jobs:
       - name: Install the EXE silently
         shell: pwsh
         run: |
-          $exe = Get-ChildItem android/desktop/build/compose/binaries -Recurse -Filter *.exe | Select-Object -First 1
+          $exe = Get-ChildItem android/desktop/build/compose/binaries/main/exe -Filter *.exe | Select-Object -First 1
           New-Item -ItemType Directory artifacts -Force | Out-Null
           $p = Start-Process $exe.FullName -ArgumentList '/quiet','/norestart','/l*v',"`"$pwd\artifacts\install.log`"" -PassThru
           if (-not $p.WaitForExit(600000)) {
