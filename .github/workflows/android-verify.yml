@@ -48,6 +48,9 @@ jobs:
           profile: ${{ matrix.profile }}
           disable-animations: true
           script: python3 tools/android_walk.py artifacts /tmp/app.apk ${{ matrix.name }} ${{ matrix.lang }}
+      - name: Keep the crash map with the locked files
+        if: failure()
+        run: cp android/${{ matrix.module }}/build/outputs/mapping/release/mapping.txt artifacts/ || true
       - name: Lock the files with the owner's password
         if: always()
         env:
