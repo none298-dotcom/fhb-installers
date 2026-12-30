@@ -30,6 +30,11 @@ jobs:
         working-directory: android
         shell: bash
         run: ./gradlew --no-daemon -q :core:test
+      - name: Tests (desktop app and updater, on Windows)
+        working-directory: android
+        shell: bash
+        run: |
+          ./gradlew --no-daemon -q :desktop:test -Pdistribution=direct || (mkdir -p ../artifacts && cp -R desktop/build/reports/tests ../artifacts/ ; exit 1)
       - name: Build MSI and EXE
         working-directory: android
         shell: bash

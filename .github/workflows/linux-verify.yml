@@ -29,6 +29,10 @@ jobs:
       - name: Tests (shared core)
         working-directory: android
         run: ./gradlew --no-daemon -q :core:test
+      - name: Tests (desktop app and updater, on Linux)
+        working-directory: android
+        run: |
+          ./gradlew --no-daemon -q :desktop:test -Pdistribution=direct || (mkdir -p ../artifacts && cp -R desktop/build/reports/tests ../artifacts/ ; exit 1)
       - name: Build the app folder
         working-directory: android
         run: ./gradlew --no-daemon -q :desktop:createDistributable
