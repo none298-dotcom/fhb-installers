@@ -25,7 +25,7 @@ jobs:
       - name: Packages for the build and the photographs
         run: |
           sudo apt-get update -qq
-          sudo apt-get install -y -qq fakeroot xvfb openbox xdotool imagemagick libfuse2t64 fonts-noto-core fonts-noto-cjk
+          sudo apt-get install -y -qq fakeroot libgtk-3-dev libwebkit2gtk-4.1-dev xvfb openbox xdotool imagemagick libfuse2t64 fonts-noto-core fonts-noto-cjk
       - name: Tests (shared core)
         working-directory: android
         run: ./gradlew --no-daemon -q :core:test
