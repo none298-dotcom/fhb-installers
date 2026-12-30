@@ -31,10 +31,12 @@ jobs:
         shell: bash
         run: ./gradlew --no-daemon -q :core:test
       - name: Tests (desktop app and updater, on Windows)
+        id: desktop
+        continue-on-error: true
         working-directory: android
         shell: bash
         run: |
-          ./gradlew --no-daemon -q :desktop:test -Pdistribution=direct || (mkdir -p ../artifacts && cp -R desktop/build/reports/tests ../artifacts/ ; exit 1)
+          ./gradlew --no-daemon -q :desktop:test -Pdistribution=direct || { grep -hA3 '<failure' desktop/build/test-results/test/*.xml | cut -c1-300; grep -hB1 '<failure' desktop/build/test-results/test/*.xml | grep -o 'testcase name="[^"]*"'; exit 1; }
       - name: Build MSI and EXE
         working-directory: android
         shell: bash
@@ -107,3 +109,9 @@ jobs:
           name: windows-verify-${{ matrix.lang }}
           path: windows-verify.tar.enc
           retention-days: 1
+      - name: Say when a desktop test failed
+        if: always() && steps.desktop.outcome == 'failure'
+        shell: bash
+        run: |
+          echo 'A desktop test failed, see the tests step'
+          exit 1
