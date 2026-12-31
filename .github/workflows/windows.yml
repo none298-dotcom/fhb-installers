@@ -1,6 +1,7 @@
 name: Windows installers
 
-# DRAFT, not run. Packages are one-day artifacts for Lee's approval; nothing is published.
+# Signed release files, one for the website (direct, updates itself) and one for the Microsoft Store (store, no updater).
+# One-day artifacts for Lee's approval; nothing is published.
 on:
   workflow_dispatch:
     inputs:
@@ -11,6 +12,10 @@ on:
 jobs:
   package:
     runs-on: windows-2022
+    strategy:
+      fail-fast: false
+      matrix:
+        distribution: [direct, store]
     permissions:
       contents: read
       id-token: write   # Azure federated login for Trusted Signing; no stored password
@@ -29,7 +34,7 @@ jobs:
           java-version: 17
       - name: Package
         working-directory: android
-        run: ./gradlew --no-daemon :desktop:packageMsi :desktop:packageExe
+        run: ./gradlew --no-daemon :desktop:packageMsi :desktop:packageExe -Pdistribution=${{ matrix.distribution }}
       - name: Azure login (federated)
         if: ${{ env.AZURE_CLIENT_ID != '' }}
         uses: azure/login@7184910d9eb2b1c5e48f7073824a90609bb9b6d6 # v2
@@ -73,6 +78,7 @@ jobs:
             $sig = Get-AuthenticodeSignature $_.FullName
             Write-Host "$($_.Name): $($sig.Status) $($sig.SignerCertificate.Subject)"
             if ($sig.Status -ne "Valid") { throw "$($_.Name) is not validly signed" }
+            Write-Host "SHA256 ${{ matrix.distribution }} $($_.Name) $((Get-FileHash $_.FullName -Algorithm SHA256).Hash) $($_.Length) bytes"
           }
       - name: Lock the files with the owner's password
         shell: bash
@@ -84,6 +90,6 @@ jobs:
           openssl enc -aes-256-cbc -pbkdf2 -iter 200000 -salt -pass env:ARTIFACT_PASSWORD -in files.tar -out windows-installers.tar.enc
       - uses: actions/upload-artifact@v4
         with:
-          name: windows-installers
+          name: windows-installers-${{ matrix.distribution }}
           path: windows-installers.tar.enc
           retention-days: 1

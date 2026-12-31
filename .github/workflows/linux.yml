@@ -1,6 +1,6 @@
 name: Linux packages
 
-# DRAFT, not run. Packages are one-day artifacts for Lee's approval; nothing is published.
+# The website's AppImage. A one-day artifact for Lee's approval; nothing is published.
 on:
   workflow_dispatch:
     inputs:
@@ -21,18 +21,28 @@ jobs:
         with:
           distribution: temurin
           java-version: 17
-      - name: Package
+      - name: Packages for the build
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq fakeroot libgtk-3-dev libwebkit2gtk-4.1-dev libfuse2t64
+      - name: Build the app folder
         working-directory: android
-        run: ./gradlew --no-daemon :desktop:packageDeb :desktop:createDistributable
-      - name: Checksums
-        run: cd android/desktop/build/compose/binaries/main/deb && sha256sum *.deb > SHA256SUMS
+        run: ./gradlew --no-daemon -q :desktop:createDistributable -Pdistribution=direct
+      - name: Wrap as an AppImage
+        run: |
+          set -e
+          curl -sSL -o appimagetool https://github.com/AppImage/appimagetool/releases/download/continuous/appimagetool-x86_64.AppImage
+          chmod +x appimagetool; mkdir -p release
+          app=$(dirname "$(dirname "$(find android/desktop/build/compose/binaries/main/app -path '*/bin/four-hour-blueprint' | head -1)")")
+          sh packaging/linux/appimage/build-appimage.sh "$app" release ./appimagetool
+          cd release && sha256sum *.AppImage | tee SHA256SUMS && ls -l
       - name: Lock the files with the owner's password
         shell: bash
         env:
           ARTIFACT_PASSWORD: ${{ secrets.ARTIFACT_PASSWORD }}
         run: |
           test -n "$ARTIFACT_PASSWORD"
-          tar -cf files.tar -C android/desktop/build/compose/binaries/main deb
+          tar -cf files.tar release
           openssl enc -aes-256-cbc -pbkdf2 -iter 200000 -salt -pass env:ARTIFACT_PASSWORD -in files.tar -out linux-packages.tar.enc
       - uses: actions/upload-artifact@v4
         with:
