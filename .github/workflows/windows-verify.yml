@@ -7,6 +7,7 @@ on:
     inputs:
       source_ref: { description: "Commit of the private source repo to build", required: true }
       languages: { description: "JSON list of app languages", required: false, default: '["en"]' }
+      distributions: { description: "JSON list: direct (website) and store (Microsoft Store)", required: false, default: '["direct","store"]' }
 permissions: { contents: read }
 jobs:
   windows:
@@ -16,6 +17,7 @@ jobs:
       fail-fast: false
       matrix:
         lang: ${{ fromJSON(inputs.languages) }}
+        distribution: ${{ fromJSON(inputs.distributions) }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -36,11 +38,11 @@ jobs:
         working-directory: android
         shell: bash
         run: |
-          ./gradlew --no-daemon -q :desktop:test -Pdistribution=direct || { grep -hA3 '<failure' desktop/build/test-results/test/*.xml | cut -c1-300; grep -hB1 '<failure' desktop/build/test-results/test/*.xml | grep -o 'testcase name="[^"]*"'; exit 1; }
+          ./gradlew --no-daemon -q :desktop:test -Pdistribution=${{ matrix.distribution }} || { grep -hA3 '<failure' desktop/build/test-results/test/*.xml | cut -c1-300; grep -hB1 '<failure' desktop/build/test-results/test/*.xml | grep -o 'testcase name="[^"]*"'; exit 1; }
       - name: Build MSI and EXE
         working-directory: android
         shell: bash
-        run: ./gradlew --no-daemon -q :desktop:packageMsi :desktop:packageExe
+        run: ./gradlew --no-daemon -q :desktop:packageMsi :desktop:packageExe -Pdistribution=${{ matrix.distribution }}
       - name: Install the EXE silently
         shell: pwsh
         run: |
@@ -60,6 +62,10 @@ jobs:
           if ($p.ExitCode -ne 0) { throw "install exit code $($p.ExitCode)" }
           $app = Get-ChildItem "$env:ProgramFiles","$env:LOCALAPPDATA" -Recurse -Filter "four-hour-blueprint.exe" -ErrorAction SilentlyContinue | Select-Object -First 1
           if (-not $app) { throw "installed exe not found" }
+          $cfg = Get-ChildItem $app.Directory.FullName -Recurse -Filter "*.cfg" | Select-Object -First 1
+          $want = "-Dfhb.distribution=${{ matrix.distribution }}"
+          if (-not (Select-String -Path $cfg.FullName -SimpleMatch $want -Quiet)) { throw "installed app is not the ${{ matrix.distribution }} version" }
+          Write-Host "Installed version: ${{ matrix.distribution }}"
           "APP=$($app.FullName)" | Out-File -Append $env:GITHUB_ENV
       - name: Pick the app language
         shell: bash
@@ -106,7 +112,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: windows-verify-${{ matrix.lang }}
+          name: windows-verify-${{ matrix.distribution }}-${{ matrix.lang }}
           path: windows-verify.tar.enc
           retention-days: 1
       - name: Say when a desktop test failed
